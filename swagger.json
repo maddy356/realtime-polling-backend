@@ -1,0 +1,253 @@
+{
+  "openapi": "3.0.0",
+  "info": { "title": "Real-Time Polling API", "version": "1.0.0" },
+  "servers": [{ "url": "http://localhost:5000" }],
+  "tags": [
+    { "name": "Auth" },
+    { "name": "Polls" },
+    { "name": "Votes" }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": { "type": "http", "scheme": "bearer", "bearerFormat": "JWT" }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": { "message": { "type": "string" } }
+      },
+      "AuthRegisterRequest": {
+        "type": "object",
+        "required": ["name", "email", "password"],
+        "properties": {
+          "name": { "type": "string", "example": "Alice" },
+          "email": { "type": "string", "example": "alice@example.com" },
+          "password": { "type": "string", "example": "Passw0rd!" }
+        }
+      },
+      "AuthLoginRequest": {
+        "type": "object",
+        "required": ["email", "password"],
+        "properties": {
+          "email": { "type": "string", "example": "alice@example.com" },
+          "password": { "type": "string", "example": "Passw0rd!" }
+        }
+      },
+      "AuthResponse": {
+        "type": "object",
+        "properties": {
+          "_id": { "type": "string" },
+          "name": { "type": "string" },
+          "email": { "type": "string" },
+          "token": { "type": "string" }
+        }
+      },
+      "Question": {
+        "type": "object",
+        "properties": {
+          "_id": { "type": "string" },
+          "questionText": { "type": "string", "example": "Favorite backend runtime?" },
+          "options": {
+            "type": "array",
+            "items": { "type": "string" },
+            "example": ["Node", "Python", "Go"]
+          },
+          "votes": {
+            "type": "object",
+            "additionalProperties": { "type": "integer" },
+            "example": { "Node": 1, "Python": 0, "Go": 0 }
+          }
+        }
+      },
+      "CreatePollRequest": {
+        "type": "object",
+        "required": ["title", "questions"],
+        "properties": {
+          "title": { "type": "string", "example": "Tech Stack Survey" },
+          "questions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["questionText", "options"],
+              "properties": {
+                "questionText": { "type": "string" },
+                "options": {
+                  "type": "array",
+                  "items": { "type": "string" }
+                }
+              }
+            }
+          }
+        }
+      },
+      "Poll": {
+        "type": "object",
+        "properties": {
+          "_id": { "type": "string" },
+          "title": { "type": "string" },
+          "organizer": { "type": "string" },
+          "joinCode": { "type": "string", "example": "6PRQ39" },
+          "isActive": { "type": "boolean" },
+          "questions": { "type": "array", "items": { "$ref": "#/components/schemas/Question" } },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "VoteSubmission": {
+        "type": "object",
+        "required": ["sessionCode", "participantId", "votes"],
+        "properties": {
+          "sessionCode": { "type": "string", "example": "6PRQ39" },
+          "participantId": { "type": "string", "example": "device-123" },
+          "votes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["questionId", "option"],
+              "properties": {
+                "questionId": { "type": "string", "example": "690783634e728d5855c315de" },
+                "option": { "type": "string", "example": "Node" }
+              }
+            }
+          }
+        }
+      },
+      "MessageResponse": {
+        "type": "object",
+        "properties": { "message": { "type": "string", "example": "OK" } }
+      }
+    }
+  },
+  "paths": {
+    "/api/auth/register": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Register organizer",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/AuthRegisterRequest" } }
+          }
+        },
+        "responses": {
+          "201": { "description": "Created", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthResponse" } } } },
+          "400": { "description": "Bad Request", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      }
+    },
+    "/api/auth/login": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Login organizer",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/AuthLoginRequest" } }
+          }
+        },
+        "responses": {
+          "200": { "description": "OK", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthResponse" } } } },
+          "401": { "description": "Unauthorized", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      }
+    },
+    "/api/polls": {
+      "post": {
+        "tags": ["Polls"],
+        "summary": "Create poll (auth)",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/CreatePollRequest" } }
+          }
+        },
+        "responses": {
+          "201": { "description": "Created", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Poll" } } } },
+          "401": { "description": "Unauthorized", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "400": { "description": "Bad Request", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      }
+    },
+    "/api/polls/{id}/start": {
+      "patch": {
+        "tags": ["Polls"],
+        "summary": "Start poll (auth)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "OK", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MessageResponse" }, "examples": { "started": { "value": { "message": "Poll started" } } } } } },
+          "401": { "description": "Unauthorized", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "404": { "description": "Not Found", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      }
+    },
+    "/api/polls/{id}/stop": {
+      "patch": {
+        "tags": ["Polls"],
+        "summary": "Stop poll (auth)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "OK", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MessageResponse" }, "examples": { "stopped": { "value": { "message": "Poll stopped" } } } } } },
+          "401": { "description": "Unauthorized", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "404": { "description": "Not Found", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      }
+    },
+    "/api/polls/{code}": {
+      "get": {
+        "tags": ["Polls"],
+        "summary": "Get poll by join code (public)",
+        "parameters": [
+          { "name": "code", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "OK", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Poll" } } } },
+          "404": { "description": "Not Found", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      }
+    },
+    "/api/votes": {
+      "post": {
+        "tags": ["Votes"],
+        "summary": "Submit vote (public, returns 202)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/VoteSubmission" } }
+          }
+        },
+        "responses": {
+          "202": { "description": "Accepted", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MessageResponse" }, "examples": { "accepted": { "value": { "message": "Vote accepted" } } } } } },
+          "400": { "description": "Bad Request / Duplicate vote", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" }, "examples": { "duplicate": { "value": { "message": "Duplicate vote detected" } } } } } },
+          "404": { "description": "Poll not found", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      }
+    },
+    "/api/votes/{code}/results": {
+      "get": {
+        "tags": ["Votes"],
+        "summary": "Current results (public)",
+        "parameters": [
+          { "name": "code", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Question" } }
+              }
+            }
+          },
+          "404": { "description": "Not Found", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      }
+    }
+  }
+}
